@@ -45,7 +45,10 @@ To keep the TV page but let groups play without it, keep the TV files, set `PHON
 
 Add these three pieces to `slop-box/slopboxhub`. The server owner merges the pull request and turns the game on.
 
-**`games.json`:** add an entry. Write `players` in lowercase, because it shows as a chip. Pick `tags` from the list in Tags in [CONTRIBUTING.md](https://github.com/slop-box/slopboxhub/blob/main/CONTRIBUTING.md#tags): exactly one TV tag (`tv-required`, `tv-optional` or `no-tv`), exactly one phone tag (`phone-each`, or `phones-<n>` for a set number), and any extras.
+**`games.json`:** add an entry. Write `players` in lowercase, because it shows as a chip. Pick `tags` from Tags in [CONTRIBUTING.md](https://github.com/slop-box/slopboxhub/blob/main/CONTRIBUTING.md#tags):
+- **Exactly one TV tag:** `tv-required`, `tv-optional` or `no-tv`.
+- **Exactly one phone tag:** `phone-each` if every player needs a phone, or a set number of phones for the whole group: `phones-1`, `phones-2` and so on, or a range like `phones-1-2`. The TV and a tablet don't count as phones.
+- **Any extras that apply:** `tablet`, `beta`.
 ```json
 {
   "id": "my-game",
