@@ -8,6 +8,10 @@
 //   listens on $PORT · phones at / · TV at /tv (optional) · GET /healthz · URLs from location.origin
 // Live updates use server-sent events (GET /events) and actions use POST /action. Both are "background
 // requests", so the party gate never cuts them off mid-round.
+//
+// Rooms: the TV's title screen creates a room with a 4-letter code, and phones join it with that code
+// (the TV's QR code fills it in). Each room is a separate game, so one server can run several at once.
+// A room closes ROOM_GRACE_MS after its TV leaves (or, for a room a phone started, after everyone leaves).
 
 const http = require('http');
 const fs = require('fs');
@@ -26,22 +30,29 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 // derived from it, so nobody can act as someone else.
 const publicId = (key) => crypto.createHash('sha256').update(key).digest('hex').slice(0, 10);
 
-const state = {
-  players: new Map(), // public id -> { name, streams: number of open /events connections }
-  buzzedBy: null,     // public id of the first buzz this round
-  round: 1,
-};
-
-function view() {
+// A new room's game. Everything about one game lives in here, so rooms never share anything.
+function newGame() {
   return {
-    players: [...state.players].map(([id, p]) => ({ id, name: p.name, connected: p.streams > 0 })),
-    buzzedBy: state.buzzedBy,
-    round: state.round,
+    players: new Map(), // public id -> { name }
+    buzzedBy: null,     // public id of the first buzz this round
+    round: 1,
+  };
+}
+
+// What every screen in the room sees. `online` is the set of player ids with a live connection.
+function view(room, online) {
+  const g = room.game;
+  return {
+    room: room.code,
+    players: [...g.players].map(([id, p]) => ({ id, name: p.name, connected: online.has(id) })),
+    buzzedBy: g.buzzedBy,
+    round: g.round,
     publicUrl: PUBLIC_URL || null,
   };
 }
 
-function handleAction(a) {
+function handleAction(room, a) {
+  const g = room.game;
   const key = typeof a.key === 'string' && a.key.length >= 16 && a.key.length <= 64 ? a.key : null;
   switch (a.type) {
     case 'join': {
@@ -49,37 +60,96 @@ function handleAction(a) {
       const name = String(a.name || '').trim().slice(0, 20);
       if (!name) throw new Error('Pick a name');
       const id = publicId(key);
-      // The phone usually opened its live-update stream before joining, so count it now.
-      let open = 0;
-      for (const s of streams) if (s.playerId === id) open++;
-      state.players.set(id, { name, streams: open });
+      if (!g.players.has(id) && g.players.size >= 30) throw new Error('This room is full');
+      g.players.set(id, { name });
       return { id };
     }
     case 'buzz': {
       if (!key) throw new Error('Missing player key');
       const id = publicId(key);
-      if (!state.players.has(id)) throw new Error('Join first');
-      if (!state.buzzedBy) state.buzzedBy = id;
+      if (!g.players.has(id)) throw new Error('Join first');
+      if (!g.buzzedBy) g.buzzedBy = id;
       return {};
     }
     case 'next': // sent by the TV. A real game might check who's allowed to do this.
-      state.buzzedBy = null;
-      state.round++;
+      g.buzzedBy = null;
+      g.round++;
       return {};
     default:
       throw new Error('Unknown action');
   }
 }
 
-// ---------- live updates (server-sent events) ----------
+// ---------- rooms ----------
 
-const streams = new Set(); // { res, playerId }
+// How long a room waits for its TV to come back (a refresh, a TV that slept) before it closes.
+const ROOM_GRACE_MS = (Number(process.env.ROOM_GRACE_SEC) || 600) * 1000;
+const MAX_ROOMS = 50;
+const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
 
-function broadcast() {
-  const msg = `data: ${JSON.stringify(view())}\n\n`;
-  for (const s of streams) s.res.write(msg);
+const rooms = new Map(); // code -> { code, byTv, streams, idleSince, game }
+
+const cleanCode = (c) => String(c || '').trim().toUpperCase();
+
+// byTv: a TV created it (the usual way), so the room lives as long as a TV is watching it.
+// A phone-only game's rooms are created by a phone, and live while anyone is connected.
+function createRoom(byTv) {
+  if (rooms.size >= MAX_ROOMS) throw new Error('Too many rooms are open. Try again in a few minutes.');
+  let code;
+  do {
+    code = '';
+    for (let i = 0; i < 4; i++) code += CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)];
+  } while (rooms.has(code));
+  const room = { code, byTv, streams: new Set(), idleSince: Date.now(), game: newGame() };
+  rooms.set(code, room);
+  return room;
 }
 
+// Tells everyone in the room it's gone (phones go back to the join screen, TVs to the title screen).
+function closeRoom(room, message) {
+  rooms.delete(room.code);
+  for (const s of room.streams) {
+    sendEvent(s.res, 'gone', { message });
+    s.res.end();
+  }
+  room.streams.clear();
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const room of rooms.values()) {
+    const anchored = [...room.streams].some((s) => s.tv || !room.byTv);
+    if (anchored) room.idleSince = 0;
+    else if (!room.idleSince) room.idleSince = now;
+    else if (now - room.idleSince > ROOM_GRACE_MS) {
+      closeRoom(room, room.byTv ? 'The TV left this room.' : 'Everyone left this room.');
+    }
+  }
+}, Math.min(30000, Math.max(250, ROOM_GRACE_MS / 4)));
+
+function act(a) {
+  if (a.type === 'create') return { room: createRoom(a.tv === true).code };
+  const room = rooms.get(cleanCode(a.room));
+  if (!room) throw new Error('No room with that code. Check the code on the TV.');
+  const out = handleAction(room, a);
+  broadcast(room);
+  return out;
+}
+
+// ---------- live updates (server-sent events) ----------
+
+function sendEvent(res, event, data) {
+  res.write((event ? `event: ${event}\n` : '') + `data: ${JSON.stringify(data)}\n\n`);
+}
+
+function broadcast(room) {
+  const online = new Set();
+  for (const s of room.streams) if (s.playerId) online.add(s.playerId);
+  const v = view(room, online);
+  for (const s of room.streams) sendEvent(s.res, null, v);
+}
+
+// GET /events?room=CODE&key=<player key> (phones) or ?room=CODE&tv=1 (TVs)
 function openStream(req, res, url) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -88,23 +158,26 @@ function openStream(req, res, url) {
     Connection: 'keep-alive',
   });
   res.write('retry: 2000\n\n');
+  const room = rooms.get(cleanCode(url.searchParams.get('room')));
+  if (!room) {
+    // The page stops reconnecting when it sees this, and goes back to its join or title screen.
+    sendEvent(res, 'gone', { message: 'That room has closed.' });
+    return res.end();
+  }
   const key = url.searchParams.get('key');
-  const playerId = key ? publicId(key) : null;
-  const s = { res, playerId };
-  streams.add(s);
-  const p = playerId && state.players.get(playerId);
-  if (p) p.streams++;
-  broadcast();
+  const s = { res, playerId: key ? publicId(key) : null, tv: url.searchParams.get('tv') === '1' };
+  room.streams.add(s);
+  broadcast(room);
   req.on('close', () => {
-    streams.delete(s);
-    const q = playerId && state.players.get(playerId);
-    if (q) q.streams = Math.max(0, q.streams - 1);
-    broadcast();
+    room.streams.delete(s);
+    if (rooms.get(room.code) === room) broadcast(room);
   });
 }
 
 // Comment lines every 15 s keep idle connections open through Cloudflare and Caddy.
-setInterval(() => { for (const s of streams) s.res.write(':\n\n'); }, 15000);
+setInterval(() => {
+  for (const room of rooms.values()) for (const s of room.streams) s.res.write(':\n\n');
+}, 15000);
 
 // ---------- HTTP ----------
 
@@ -153,8 +226,7 @@ const server = http.createServer((req, res) => {
       let out;
       try {
         if (err || !a || typeof a !== 'object') throw new Error('Bad request');
-        out = Object.assign({ ok: true }, handleAction(a));
-        broadcast();
+        out = Object.assign({ ok: true }, act(a));
       } catch (e) {
         out = { ok: false, error: e.message };
       }
@@ -180,4 +252,9 @@ server.listen(PORT, () => {
 });
 
 // Node as PID 1 ignores SIGTERM by default, which makes `docker stop` wait 10 s.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const s of streams) s.res.end(); server.close(() => process.exit(0)); });
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    for (const room of rooms.values()) for (const s of room.streams) s.res.end();
+    server.close(() => process.exit(0));
+  });
+}
