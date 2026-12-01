@@ -9,9 +9,10 @@
   var shownUrl = null;
 
   // The room survives a refresh of this tab (sessionStorage), but a new tab starts at the title.
+  // host is the room's secret from 'create', which lets this TV close it with "Leave room".
   var session = {
-    get: function () { try { return sessionStorage.getItem('room'); } catch (e) { return null; } },
-    set: function (v) { try { sessionStorage.setItem('room', v); } catch (e) { /* fine */ } },
+    get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* fine */ } },
   };
 
   // ---------- title screen ----------
@@ -19,7 +20,8 @@
   function showTitle(msg) {
     if (es) es.close();
     room = es = null;
-    session.set('');
+    session.set('room', '');
+    session.set('host', '');
     Game.clearRoomFromUrl();
     $('#game').hidden = true;
     $('#title').hidden = false;
@@ -32,7 +34,7 @@
     starting = true;
     $('#title-msg').textContent = '';
     Game.act('create', { tv: true })
-      .then(function (out) { enterRoom(out.room); })
+      .then(function (out) { session.set('host', out.host); enterRoom(out.room); })
       .catch(function (err) { $('#title-msg').textContent = err.message; })
       .then(function () { starting = false; });
   }
@@ -43,7 +45,8 @@
   // Also used for a second screen on the same room: /tv?room=ABCD skips the title screen.
   function enterRoom(code) {
     room = code;
-    session.set(code);
+    session.set('room', code);
+    Game.clearFromUrl('new');
     $('#title').hidden = true;
     $('#game').hidden = false;
     es = Game.listen('?room=' + code + '&tv=1', render, function (up) { $('#offline').hidden = up; }, function (info) {
@@ -81,14 +84,32 @@
   function next() { if (room) Game.act('next', { room: room }).catch(function () {}); }
   $('#next').addEventListener('click', next);
 
+  // Leave room: close it for everyone (phones go back to their join screen), then go to Slop Box.
+  // A second screen on the room (/tv?room=) has no host secret, so it only leaves.
+  function leave() {
+    var host = session.get('host');
+    var go = function () {
+      session.set('room', '');
+      session.set('host', '');
+      var hub = Game.hubUrl(); // on its own there's no Slop Box page: back to the title screen
+      if (hub === '/') showTitle(); else location.href = hub;
+    };
+    if (es) es.close();
+    if (room && host) Game.act('close', { room: room, host: host }).then(go, go); else go();
+  }
+  $('#leave').addEventListener('click', leave);
+
   // TV remotes send Enter (keyCode 13) for OK. A focused button already handles it as a click.
   document.addEventListener('keydown', function (e) {
     if (e.keyCode !== 13 && e.key !== 'Enter') return;
     var focused = document.activeElement;
     if (!$('#title').hidden) { if (focused !== $('#start')) start(); return; }
-    if (focused !== $('#next')) next();
+    if (!focused || focused.tagName !== 'BUTTON') next();
   });
 
-  var code = Game.roomFromUrl() || Game.cleanCode(session.get());
-  if (code) enterRoom(code); else showTitle();
+  // ?room= joins that room as a second screen; ?new=1 (Slop Box's "Start New Room") skips the title.
+  var code = Game.roomFromUrl() || Game.cleanCode(session.get('room'));
+  if (code) enterRoom(code);
+  else if (Game.wantsNewRoom()) { $('#title').hidden = false; start(); }
+  else showTitle();
 })();

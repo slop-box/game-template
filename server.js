@@ -9,9 +9,11 @@
 // Live updates use server-sent events (GET /events) and actions use POST /action. Both are "background
 // requests", so the party gate never cuts them off mid-round.
 //
-// Rooms: the TV's title screen creates a room with a 4-letter code, and phones join it with that code
-// (the TV's QR code fills it in). Each room is a separate game, so one server can run several at once.
-// A room closes ROOM_GRACE_MS after its TV leaves (or, for a room a phone started, after everyone leaves).
+// Rooms (GAME_CONTRACT.md, Rooms): the TV's title screen creates a room with a 4-letter code, and phones
+// join it with that code (the TV's QR code fills it in). Each room is a separate game, so one server can
+// run several at once. GET /rooms lists the open codes for the Slop Box page. A room closes when its TV
+// presses "Leave room", or ROOM_GRACE_MS after its TV goes away (or, for a room a phone started, after
+// everyone leaves).
 
 const http = require('http');
 const fs = require('fs');
@@ -71,6 +73,13 @@ function handleAction(room, a) {
       if (!g.buzzedBy) g.buzzedBy = id;
       return {};
     }
+    case 'leave': { // "Leave room" on a phone. The phone then goes back to the Slop Box page.
+      if (!key) throw new Error('Missing player key');
+      const id = publicId(key);
+      g.players.delete(id);
+      if (g.buzzedBy === id) g.buzzedBy = null;
+      return {};
+    }
     case 'next': // sent by the TV. A real game might check who's allowed to do this.
       g.buzzedBy = null;
       g.round++;
@@ -87,7 +96,7 @@ const ROOM_GRACE_MS = (Number(process.env.ROOM_GRACE_SEC) || 600) * 1000;
 const MAX_ROOMS = 50;
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
 
-const rooms = new Map(); // code -> { code, byTv, streams, idleSince, game }
+const rooms = new Map(); // code -> { code, host, byTv, streams, idleSince, game }
 
 const cleanCode = (c) => String(c || '').trim().toUpperCase();
 
@@ -100,7 +109,9 @@ function createRoom(byTv) {
     code = '';
     for (let i = 0; i < 4; i++) code += CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)];
   } while (rooms.has(code));
-  const room = { code, byTv, streams: new Set(), idleSince: Date.now(), game: newGame() };
+  // host: a secret only the screen that created the room gets, so only it can close the room.
+  const host = crypto.randomBytes(16).toString('hex');
+  const room = { code, host, byTv, streams: new Set(), idleSince: Date.now(), game: newGame() };
   rooms.set(code, room);
   return room;
 }
@@ -128,9 +139,17 @@ setInterval(() => {
 }, Math.min(30000, Math.max(250, ROOM_GRACE_MS / 4)));
 
 function act(a) {
-  if (a.type === 'create') return { room: createRoom(a.tv === true).code };
+  if (a.type === 'create') {
+    const room = createRoom(a.tv === true);
+    return { room: room.code, host: room.host };
+  }
   const room = rooms.get(cleanCode(a.room));
   if (!room) throw new Error('No room with that code. Check the code on the TV.');
+  if (a.type === 'close') { // "Leave room" on the TV: the room ends for everyone, right away
+    if (a.host !== room.host) throw new Error('Only the screen that opened this room can close it');
+    closeRoom(room, 'The host closed this room.');
+    return {};
+  }
   const out = handleAction(room, a);
   broadcast(room);
   return out;
@@ -240,6 +259,11 @@ const server = http.createServer((req, res) => {
       .end(JSON.stringify({ ok: true, version: process.env.GIT_SHA || 'dev' }));
   }
   if (url.pathname === '/events') return openStream(req, res, url);
+  // The open room codes, for the Slop Box page's "Join Room" button and the host's admin page.
+  if (url.pathname === '/rooms') {
+    return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      .end(JSON.stringify({ rooms: [...rooms.keys()] }));
+  }
   if (url.pathname === '/qr.svg') return serveQr(res, url.searchParams.get('u') || '');
   let p;
   try { p = decodeURIComponent(url.pathname); } catch { return res.writeHead(400).end('Bad request'); }

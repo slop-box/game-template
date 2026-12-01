@@ -131,6 +131,31 @@ async function main() {
     assert.equal((await act('buzz', ann)).ok, false, 'closed room refuses actions');
     assert.ok(tv2.latest && !tv2.gone, 'the other room stays open');
 
+    // GET /rooms lists the open codes, for the Slop Box page.
+    let listed = JSON.parse((await get('/rooms')).body);
+    assert.deepEqual(listed, { rooms: [other] }, '/rooms lists only the open room');
+
+    // "Leave room" on a phone takes that player out of the room.
+    const carl = { room: other, key: 'c'.repeat(32) };
+    await act('join', Object.assign({ name: 'Carl' }, carl));
+    await until(() => tv2.latest.players.length === 2, 'Carl joined');
+    assert.ok((await act('leave', carl)).ok);
+    await until(() => tv2.latest.players.length === 1, 'Carl gone from the room after leaving');
+
+    // "Leave room" on the TV closes the room right away, but only with the host secret from 'create'.
+    const third = await act('create', { tv: true });
+    assert.ok(/^[0-9a-f]{32}$/.test(third.host), 'create returns a host secret');
+    const tv3 = watch(`?room=${third.room}&tv=1`);
+    const dana = watch(`?room=${third.room}&key=${'d'.repeat(32)}`);
+    watchers.push(tv3, dana);
+    await act('join', { room: third.room, key: 'd'.repeat(32), name: 'Dana' });
+    assert.equal((await act('close', { room: third.room })).ok, false, 'closing needs the host secret');
+    assert.equal((await act('close', { room: third.room, host: 'f'.repeat(32) })).ok, false, 'and the right one');
+    assert.ok((await act('close', { room: third.room, host: third.host })).ok);
+    await until(() => dana.gone && tv3.gone, 'everyone in the room told it closed');
+    listed = JSON.parse((await get('/rooms')).body);
+    assert.deepEqual(listed, { rooms: [other] }, 'a closed room leaves /rooms straight away');
+
     // A phone-only game: a phone starts the room, and it stays open while anyone is connected.
     const phoneRoom = (await act('create')).room;
     await act('join', { room: phoneRoom, key: bob.key, name: 'Bob' });

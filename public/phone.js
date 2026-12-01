@@ -48,11 +48,19 @@
     Game.store.set('room', '');
     Game.clearRoomFromUrl();
     $('#code').value = '';
+    showCodeBox();
     $('#join-error').textContent = (info && info.message ? info.message + ' ' : '') + 'Enter a new room code to play again.';
     render();
   }
 
   function setOnline(up) { $('#offline').hidden = up; }
+
+  // Leave room: out of this room, and back to the Slop Box page.
+  $('#leave').addEventListener('click', function () {
+    var go = function () { Game.store.set('room', ''); location.href = Game.hubUrl(); };
+    if (es) es.close();
+    Game.act('leave', { room: room, key: key }).then(go, go);
+  });
   function showError(err) { $('#join-error').textContent = err.message; }
 
   $('#code').addEventListener('input', function () {
@@ -62,6 +70,7 @@
 
   $('#join-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (startingNew) return startRoom(); // set below, for Slop Box's "Start New Room"
     var code = Game.cleanCode($('#code').value);
     if (!code) return showError(new Error('Enter the 4-letter room code'));
     $('#join-error').textContent = '';
@@ -69,32 +78,73 @@
   });
 
   $('#new-room').hidden = !PHONE_CAN_START;
-  $('#new-room').addEventListener('click', function () {
+  function startRoom() {
     var name = $('#name').value.trim();
     if (!name) return showError(new Error('Pick a name first'));
     $('#join-error').textContent = '';
-    Game.act('create').then(function (out) { return enter(out.room, name); }).catch(showError);
-  });
+    Game.act('create').then(function (out) {
+      Game.clearFromUrl('new');
+      if (startingNew) { // later visits to the join screen are the normal one again
+        startingNew = false;
+        $('#code-label').hidden = $('#code').hidden = $('#join-btn').hidden = false;
+      }
+      return enter(out.room, name);
+    }).catch(showError);
+  }
+  $('#new-room').addEventListener('click', startRoom);
+
+  // Slop Box's "Start New Room" (?new=1) on a phone-only game: only the name is needed, so the code
+  // box and Join step aside. With a saved name the room opens straight away.
+  var startingNew = PHONE_CAN_START && Game.wantsNewRoom();
+  if (startingNew) {
+    $('#code-label').hidden = $('#code').hidden = $('#join-btn').hidden = true;
+  }
 
   $('#buzz').addEventListener('click', function () {
     Game.act('buzz', { room: room, key: key }).catch(function () {});
   });
 
-  // The code comes from the TV's QR link (?room=), or else the room this phone was in last.
+  // A code from a link (the TV's QR code, or Slop Box's Join Room) needs no typing: the code box
+  // steps aside for "Joining room ABCD", and only the name is asked for.
+  function showCodeFromLink(code) {
+    $('#code').value = code;
+    $('#link-code').textContent = code;
+    $('#room-from-link').hidden = false;
+    $('#code-label').hidden = $('#code').hidden = true;
+  }
+  function showCodeBox() {
+    $('#room-from-link').hidden = true;
+    $('#code-label').hidden = $('#code').hidden = false;
+  }
+  $('#other-room').addEventListener('click', function () {
+    $('#code').value = '';
+    showCodeBox();
+    $('#code').focus();
+  });
+
+  // The code comes from the link (?room=), or else the room this phone was in last.
   var urlCode = Game.roomFromUrl();
   var savedCode = Game.cleanCode(Game.store.get('room'));
   var savedName = Game.store.get('name') || '';
   $('#code').value = urlCode || savedCode;
   $('#name').value = savedName;
+  if (urlCode && !startingNew) showCodeFromLink(urlCode);
 
-  // After a reload (or scanning the same room again), rejoin straight away with the saved name.
-  // A different room waits for a tap on Join, so the name can be changed first.
-  if (savedName && savedCode && (!urlCode || urlCode === savedCode)) {
-    enter(savedCode, savedName).catch(function () {
+  // A phone that knows its name joins straight away: the room from the link, or after a reload the
+  // room it was in. Without a name it waits on the name box (the only thing left to fill in).
+  var autoCode = urlCode || savedCode;
+  if (startingNew) {
+    if (savedName) startRoom(); else $('#name').focus();
+  } else if (savedName && autoCode) {
+    enter(autoCode, savedName).catch(function (err) {
       Game.store.set('room', '');
-      $('#code').value = urlCode;
+      $('#code').value = '';
+      showCodeBox();
+      if (urlCode) showError(err); // a link to a room that has closed
       render();
     });
+  } else if (urlCode) {
+    $('#name').focus();
   }
   render();
 })();

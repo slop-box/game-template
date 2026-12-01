@@ -54,17 +54,32 @@ var Game = (function () {
     return m ? cleanCode(decodeURIComponent(m[1])) : '';
   }
 
-  // Drop ?room= from the address bar, so a reload doesn't go back to a room that has closed.
-  function clearRoomFromUrl() {
-    if (!/[?&]room=/.test(location.search)) return;
-    var rest = location.search.slice(1).split('&').filter(function (p) { return p && p.indexOf('room=') !== 0; }).join('&');
+  // ?new=1: Slop Box's "Start New Room" button. The page opens a fresh room straight away.
+  function wantsNewRoom() { return /[?&]new=1(&|$)/.test(location.search); }
+
+  // Drop ?<name>= from the address bar, so a reload doesn't repeat it (go back to a closed room, or
+  // open yet another new one).
+  function clearFromUrl(name) {
+    if (!new RegExp('[?&]' + name + '=').test(location.search)) return;
+    var rest = location.search.slice(1).split('&').filter(function (p) { return p && p.indexOf(name + '=') !== 0; }).join('&');
     try { history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '')); } catch (e) { /* fine */ }
+  }
+  function clearRoomFromUrl() { clearFromUrl('room'); }
+
+  // The Slop Box page, where "Leave room" goes. The game lives at <id>.<domain>, so that's <domain>.
+  // Running on its own (localhost, or an IP address on the home network) there's no Slop Box page,
+  // so it's this game's own start page instead.
+  function hubUrl() {
+    var host = location.hostname;
+    if (host.indexOf('.') < 0 || /^[\d.]+$/.test(host) || host.indexOf(':') >= 0) return '/';
+    return location.protocol + '//' + host.replace(/^[^.]+\./, '') + (location.port ? ':' + location.port : '') + '/';
   }
 
   function $(sel) { return document.querySelector(sel); }
 
   return {
     act: act, listen: listen, store: store, randomKey: randomKey,
-    cleanCode: cleanCode, roomFromUrl: roomFromUrl, clearRoomFromUrl: clearRoomFromUrl, $: $,
+    cleanCode: cleanCode, roomFromUrl: roomFromUrl, clearRoomFromUrl: clearRoomFromUrl,
+    wantsNewRoom: wantsNewRoom, clearFromUrl: clearFromUrl, hubUrl: hubUrl, $: $,
   };
 })();

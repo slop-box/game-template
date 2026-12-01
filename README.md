@@ -35,6 +35,7 @@ This repo started from `slop-box/game-template`. The template's demo is a buzzer
 A TV is optional:
 - Delete `public/tv.html`, `public/tv.js` and `public/tv-remote.js`, and the `'/tv'` route in `server.js`.
 - Set `"needsTv": false` in the `games.json` entry.
+- Set `PHONE_CAN_START = true` in `public/phone.js`, so a phone can start a room. Slop Box's **Start New Room** then opens `/?new=1`, which asks only for a name.
 
 Players then open the game from the Slop Box page instead of scanning a QR code.
 
@@ -94,6 +95,8 @@ http://my-game.{$SLOPBOX_DOMAIN} {
 The full rules are in [GAME_CONTRACT.md](https://github.com/slop-box/slopboxhub/blob/main/GAME_CONTRACT.md). This template already follows them:
 
 - **Server:** listens on `$PORT` (default 3000), serves phones at `/` and the TV at `/tv`, and answers `GET /healthz` with the commit it was built from (`{"ok":true,"version":"<commit>"}`). Slop Box lets `/healthz` through even while games are closed, so you can check when your latest push is live.
+- **Rooms:** the TV opens a room with a 4-letter code, and phones join it with the code. Scanning the QR code (`/?room=<code>`) skips the code box: a phone that remembers its name joins straight away, otherwise it asks only for the name. One server runs several rooms. `GET /rooms` lists the open codes, which the Slop Box page counts for its **Join Room** button. `/tv?new=1` (Slop Box's **Start New Room**) skips the title screen. Keep this plumbing when you replace the game.
+- **Leave room:** the phone and TV screens have a **Leave room** button that goes back to the Slop Box page (`Game.hubUrl()` in `public/common.js`). On the TV it closes the room for everyone, using the `host` secret only that TV got from `create`. On a phone it sends `leave`, which takes the player out of the room. Keep a Leave room button on every screen of your game.
 - **URLs:** the join QR code uses the address the TV opened (`location.origin`), so it shows `https://my-game.<domain>` behind Slop Box. Set `PUBLIC_URL` to override it.
 - **Live updates:** server-sent events (`/events`), with actions sent as `POST /action`. Phones reconnect on their own after locking.
 - **Docker:** non-root, saved data only in `/app/data`, the Watchtower label, and a healthcheck.

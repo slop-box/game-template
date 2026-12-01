@@ -83,3 +83,7 @@ body {
 .players li.buzzed { background: var(--accent-2); color: #1a0010; font-weight: 800; }
 .tv .btn { width: auto; display: inline-block; font-size: 1.2em; }
 .hint { font-size: 0.8em; }
+.tv .btn.ghost { margin: 0 0 0 0.6em; font-size: 0.9em; }
+.room-from-link { margin: 0 0 1rem; font-size: 1.1rem; }
+.room-from-link b { color: var(--accent); letter-spacing: 0.15em; }
+.link { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
