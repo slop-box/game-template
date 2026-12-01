@@ -34,23 +34,24 @@ This repo started from `slop-box/game-template`. The template's demo is a buzzer
 
 A TV is optional:
 - Delete `public/tv.html`, `public/tv.js` and `public/tv-remote.js`, and the `'/tv'` route in `server.js`.
-- Set `"needsTv": false` in the `games.json` entry.
+- Tag it `no-tv` instead of `tv-required` in the `games.json` entry.
 - Set `PHONE_CAN_START = true` in `public/phone.js`, so a phone can start a room. Slop Box's **Start New Room** then opens `/?new=1`, which asks only for a name.
 
 Players then open the game from the Slop Box page instead of scanning a QR code.
+
+To keep the TV page but let groups play without it, keep the TV files, set `PHONE_CAN_START = true`, and tag the game `tv-optional`.
 
 ## Add it to Slop Box (hub pull request)
 
 Add these three pieces to `slop-box/slopboxhub`. The server owner merges the pull request and turns the game on.
 
-**`games.json`:** add an entry. Write `players` and `extraDevices` in lowercase, because they show as tags.
+**`games.json`:** add an entry. Write `players` in lowercase, because it shows as a chip. Pick `tags` from the list in Tags in [CONTRIBUTING.md](https://github.com/slop-box/slopboxhub/blob/main/CONTRIBUTING.md#tags): exactly one TV tag (`tv-required`, `tv-optional` or `no-tv`), exactly one phone tag (`phone-each`, or `phones-<n>` for a set number), and any extras.
 ```json
 {
   "id": "my-game",
   "name": "My Game",
   "players": "3–8",
-  "needsTv": true,
-  "extraDevices": [],
+  "tags": ["tv-required", "phone-each"],
   "blurb": "One sentence that makes people want to play.",
   "repo": "https://github.com/slop-box/my-game"
 }
