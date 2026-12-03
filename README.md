@@ -60,13 +60,16 @@ Add these three pieces to `slop-box/slopboxhub`. The server owner merges the pul
 }
 ```
 
-**`docker-compose.yml`:** add a service. It must have no `ports:`, because Caddy is the only way in. The second label is the update lock: before updating the game, Watchtower runs it inside the container, and it skips the update while games are open at a party.
+**`docker-compose.yml`:** add a service. It must have no `ports:`, because Caddy is the only way in. `SLOPBOX_ROOMS_TOKEN` lets the host close the game's rooms from the admin page. The last label is the update lock: before updating the game, Watchtower runs it inside the container, and it skips the update while games are open at a party.
 ```yaml
   my-game:
     image: ghcr.io/slop-box/my-game:latest
     restart: unless-stopped
     networks: [slopbox]
+    environment:
+      SLOPBOX_ROOMS_TOKEN: ${SLOPBOX_ROOMS_TOKEN:-}
     labels:
+      net.unraid.docker.icon: https://${SLOPBOX_DOMAIN}/icon-512.png
       com.centurylinklabs.watchtower.enable: "true"
       com.centurylinklabs.watchtower.lifecycle.pre-update: >-
         node -e "fetch('http://hub:8080/update-allowed?id=my-game').then(r=>process.exit(r.ok?0:75),()=>process.exit(75))"
@@ -99,7 +102,7 @@ http://my-game.{$SLOPBOX_DOMAIN} {
 The full rules are in [GAME_CONTRACT.md](https://github.com/slop-box/slopboxhub/blob/main/GAME_CONTRACT.md). This template already follows them:
 
 - **Server:** listens on `$PORT` (default 3000), serves phones at `/` and the TV at `/tv`, and answers `GET /healthz` with the commit it was built from (`{"ok":true,"version":"<commit>"}`). Slop Box lets `/healthz` through even while games are closed, so you can check when your latest push is live.
-- **Rooms:** the TV opens a room with a 4-letter code, and phones join it with the code. Scanning the QR code (`/?room=<code>`) skips the code box: a phone that remembers its name joins straight away, otherwise it asks only for the name. One server runs several rooms. `GET /rooms` lists the open codes, which the Slop Box page counts for its **Join Room** button. `/tv?new=1` (Slop Box's **Start New Room**) skips the title screen. Keep this plumbing when you replace the game.
+- **Rooms:** the TV opens a room with a 4-letter code, and phones join it with the code. Scanning the QR code (`/?room=<code>`) skips the code box: a phone that remembers its name joins straight away, otherwise it asks only for the name. One server runs several rooms. `GET /rooms` lists the open codes, which the Slop Box page counts for its **Join Room** button. `/tv?new=1` (Slop Box's **Start New Room**) skips the title screen. `POST /rooms/<code>/close` lets the Slop Box host close a room from the admin page; it needs `Authorization: Bearer <SLOPBOX_ROOMS_TOKEN>` and refuses everything when that variable isn't set. Keep this plumbing when you replace the game.
 - **Leave room:** the phone and TV screens have a **Leave room** button that goes back to the Slop Box page (`Game.hubUrl()` in `public/common.js`). On the TV it closes the room for everyone, using the `host` secret only that TV got from `create`. On a phone it sends `leave`, which takes the player out of the room. Keep a Leave room button on every screen of your game.
 - **URLs:** the join QR code uses the address the TV opened (`location.origin`), so it shows `https://my-game.<domain>` behind Slop Box. Set `PUBLIC_URL` to override it.
 - **Live updates:** server-sent events (`/events`), with actions sent as `POST /action`. Phones reconnect on their own after locking.

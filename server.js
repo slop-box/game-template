@@ -25,6 +25,8 @@ const PORT = Number(process.env.PORT) || 3000;
 // Optional: force the join address shown on the TV. By default the TV uses the address it opened.
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// Shared with the Slop Box hub, so the host can close a room from the admin page. Unset turns that off.
+const ROOMS_TOKEN = process.env.SLOPBOX_ROOMS_TOKEN || '';
 
 // ---------- game state (replace with your game) ----------
 
@@ -155,6 +157,22 @@ function act(a) {
   return out;
 }
 
+// POST /rooms/<code>/close: the Slop Box host closes a room from the hub's admin page.
+// Needs "Authorization: Bearer <SLOPBOX_ROOMS_TOKEN>". With the variable unset, it always refuses.
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const roomsTokenOk = (header) => !!ROOMS_TOKEN &&
+  crypto.timingSafeEqual(sha256(String(header || '').replace(/^Bearer\s+/i, '')), sha256(ROOMS_TOKEN));
+function hostCloseRoom(req, res, code) {
+  req.resume();
+  const reply = (status, body) => res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    .end(JSON.stringify(body));
+  if (!roomsTokenOk(req.headers.authorization)) return reply(403, { ok: false, error: 'Not allowed' });
+  const room = rooms.get(cleanCode(code));
+  if (!room) return reply(404, { ok: false, error: 'No room with that code' });
+  closeRoom(room, 'The Slop Box host closed this room.');
+  reply(200, { ok: true });
+}
+
 // ---------- live updates (server-sent events) ----------
 
 function sendEvent(res, event, data) {
@@ -240,6 +258,8 @@ function serveQr(res, text) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  const hostClose = /^\/rooms\/([A-Za-z]{4})\/close$/.exec(url.pathname);
+  if (req.method === 'POST' && hostClose) return hostCloseRoom(req, res, hostClose[1]);
   if (req.method === 'POST' && url.pathname === '/action') {
     return readJson(req, (err, a) => {
       let out;

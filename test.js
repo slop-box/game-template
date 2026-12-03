@@ -9,6 +9,7 @@ const path = require('path');
 const assert = require('assert');
 
 const PORT = 3987;
+const ROOMS_TOKEN = 'test-rooms-token';
 const BASE = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,6 +32,18 @@ function act(type, data = {}) {
     });
     req.on('error', reject);
     req.end(JSON.stringify(Object.assign({ type }, data)));
+  });
+}
+
+// POST with no body, as the Slop Box hub closes a room. Resolves with the status code.
+function post(p, auth) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(BASE + p, { method: 'POST', headers: auth ? { Authorization: auth } : {} }, (res) => {
+      res.resume();
+      res.on('end', () => resolve({ status: res.statusCode }));
+    });
+    req.on('error', reject);
+    req.end();
   });
 }
 
@@ -65,7 +78,7 @@ async function until(fn, what) {
 async function main() {
   const server = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
     // A short grace period, so the test can see a room close when its TV leaves.
-    env: Object.assign({}, process.env, { PORT: String(PORT), ROOM_GRACE_SEC: '1' }),
+    env: Object.assign({}, process.env, { PORT: String(PORT), ROOM_GRACE_SEC: '1', SLOPBOX_ROOMS_TOKEN: ROOMS_TOKEN }),
     stdio: 'ignore',
   });
   const watchers = [];
@@ -155,6 +168,19 @@ async function main() {
     await until(() => dana.gone && tv3.gone, 'everyone in the room told it closed');
     listed = JSON.parse((await get('/rooms')).body);
     assert.deepEqual(listed, { rooms: [other] }, 'a closed room leaves /rooms straight away');
+
+    // The Slop Box host can close any room from the hub, with the shared rooms token.
+    const fourth = (await act('create', { tv: true })).room;
+    const tv4 = watch(`?room=${fourth}&tv=1`);
+    watchers.push(tv4);
+    await until(() => tv4.latest, 'TV of the fourth room connected');
+    assert.equal((await post(`/rooms/${fourth}/close`)).status, 403, 'host close needs the token');
+    assert.equal((await post(`/rooms/${fourth}/close`, 'Bearer wrong')).status, 403, 'and the right one');
+    assert.equal((await post('/rooms/QQQQ/close', `Bearer ${ROOMS_TOKEN}`)).status, 404, 'unknown room');
+    assert.equal((await post(`/rooms/${fourth.toLowerCase()}/close`, `Bearer ${ROOMS_TOKEN}`)).status, 200);
+    await until(() => tv4.gone, 'the room told the host closed it');
+    listed = JSON.parse((await get('/rooms')).body);
+    assert.deepEqual(listed, { rooms: [other] }, 'a room the host closed leaves /rooms');
 
     // A phone-only game: a phone starts the room, and it stays open while anyone is connected.
     const phoneRoom = (await act('create')).room;
