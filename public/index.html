@@ -11,22 +11,30 @@
 <main>
   <p id="offline" class="offline" hidden>Reconnecting…</p>
 
-  <!-- Join -->
+  <!-- Join: the room code comes from the TV (its QR code fills it in) -->
   <section id="join" hidden>
     <h1>my-game</h1>
     <form id="join-form">
+      <!-- Shown instead of the code box when the code came from a QR code or Slop Box's Join Room -->
+      <p id="room-from-link" class="room-from-link" hidden>Joining room <b id="link-code"></b> · <button id="other-room" class="link" type="button">Different room?</button></p>
+      <label for="code" id="code-label">Room code</label>
+      <input id="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
       <label for="name">Your name</label>
       <input id="name" maxlength="20" autocomplete="nickname" required>
-      <button class="btn" type="submit">Join</button>
+      <button id="join-btn" class="btn" type="submit">Join</button>
+      <!-- Phone-only games: set PHONE_CAN_START in phone.js to show this -->
+      <button id="new-room" class="btn ghost" type="button" hidden>Start a new room</button>
       <p id="join-error" class="error"></p>
     </form>
   </section>
 
   <!-- Play -->
   <section id="play" hidden>
-    <p class="muted">Round <span id="round"></span> · <span id="me"></span></p>
+    <p class="muted">Room <b id="room"></b> · Round <span id="round"></span> · <span id="me"></span></p>
     <button id="buzz" class="buzz" type="button">Buzz!</button>
     <p id="result" class="result"></p>
+    <!-- Every Slop Box game has this: it leaves the room and goes back to the Slop Box page -->
+    <button id="leave" class="btn ghost" type="button">Leave room</button>
   </section>
 </main>
 <script src="/common.js"></script>
