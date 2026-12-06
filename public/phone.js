@@ -94,7 +94,7 @@
   $('#new-room').addEventListener('click', startRoom);
 
   // Slop Box's "Start New Room" (?new=1) on a phone-only game: only the name is needed, so the code
-  // box and Join step aside. With a saved name the room opens straight away.
+  // box and Join step aside. The name box keeps the saved name, ready to change.
   var startingNew = PHONE_CAN_START && Game.wantsNewRoom();
   if (startingNew) {
     $('#code-label').hidden = $('#code').hidden = $('#join-btn').hidden = true;
@@ -130,12 +130,14 @@
   $('#name').value = savedName;
   if (urlCode && !startingNew) showCodeFromLink(urlCode);
 
-  // A phone that knows its name joins straight away: the room from the link, or after a reload the
-  // room it was in. Without a name it waits on the name box (the only thing left to fill in).
+  // Back into the room this phone was already in (a reload, or the same link again) joins straight away
+  // under the saved name. A new room waits on the name box, filled in with the saved name, so the
+  // player can keep it or pick a new one and press Join (or Start).
   var autoCode = urlCode || savedCode;
   if (startingNew) {
-    if (savedName) startRoom(); else $('#name').focus();
-  } else if (savedName && autoCode) {
+    $('#name').focus();
+    $('#name').select();
+  } else if (savedName && autoCode && autoCode === savedCode) {
     enter(autoCode, savedName).catch(function (err) {
       Game.store.set('room', '');
       $('#code').value = '';
@@ -145,6 +147,7 @@
     });
   } else if (urlCode) {
     $('#name').focus();
+    $('#name').select();
   }
   render();
 })();

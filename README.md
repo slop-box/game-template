@@ -108,7 +108,7 @@ The full rules are in [GAME_CONTRACT.md](https://github.com/slop-box/slopboxhub/
 - **Live updates:** server-sent events (`/events`), with actions sent as `POST /action`. Phones reconnect on their own after locking.
 - **Docker:** non-root, saved data only in `/app/data`, the Watchtower label, and a healthcheck.
 - **TV browsers:** the browser code avoids newer JavaScript and CSS, so older TV browsers (e.g. LG webOS 6) work.
-- **TV remote:** `public/tv-remote.js` makes the first OK press go full screen, makes Back ask "Press Back again to leave" so a stray press doesn't end the game, and keeps the TV from dimming, sleeping or starting its screen saver while the page is open. If your TV page has menus or zoomed views, close them on Back first with `TvRemote.init({ onBack: function () { /* close it; return true if you did */ } })`. Pass `toast: function (msg) { … }` to show the message in your game's style.
+- **TV remote:** `public/tv-remote.js` makes the first OK press go full screen, makes Back ask "Press Back again to leave" so a stray press doesn't end the game, and keeps the TV from dimming, sleeping or starting its screen saver while the page is open. To do that it loops a blank, silent video full screen behind the page, under a cover painted with the page's background (LG TVs only hold off the screen saver while a video plays full screen). If your TV page has menus or zoomed views, close them on Back first with `TvRemote.init({ onBack: function () { /* close it; return true if you did */ } })`. Pass `toast: function (msg) { … }` to show the message in your game's style.
 
 ## Updating the game on the server
 
