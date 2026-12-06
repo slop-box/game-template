@@ -42,12 +42,14 @@
     });
   }
 
-  // The room closed (its TV left, or everyone did). Back to the join screen, keeping the name.
+  // The room closed (its TV left, or everyone did). Back to the join screen. The next room is a new
+  // one, so the name box starts empty.
   function left(info) {
     room = myId = latest = es = null;
     Game.store.set('room', '');
     Game.clearRoomFromUrl();
     $('#code').value = '';
+    $('#name').value = '';
     showCodeBox();
     $('#join-error').textContent = (info && info.message ? info.message + ' ' : '') + 'Enter a new room code to play again.';
     render();
@@ -94,7 +96,7 @@
   $('#new-room').addEventListener('click', startRoom);
 
   // Slop Box's "Start New Room" (?new=1) on a phone-only game: only the name is needed, so the code
-  // box and Join step aside. The name box keeps the saved name, ready to change.
+  // box and Join step aside.
   var startingNew = PHONE_CAN_START && Game.wantsNewRoom();
   if (startingNew) {
     $('#code-label').hidden = $('#code').hidden = $('#join-btn').hidden = true;
@@ -125,19 +127,19 @@
   // The code comes from the link (?room=), or else the room this phone was in last.
   var urlCode = Game.roomFromUrl();
   var savedCode = Game.cleanCode(Game.store.get('room'));
-  var savedName = Game.store.get('name') || '';
-  $('#code').value = urlCode || savedCode;
+  var autoCode = urlCode || savedCode;
+  // The saved name belongs to the saved room. A room this phone hasn't been in starts with an empty
+  // name box, so a borrowed phone or a new party doesn't carry over someone's old name.
+  var savedName = savedCode && autoCode === savedCode && !startingNew ? Game.store.get('name') || '' : '';
+  $('#code').value = autoCode;
   $('#name').value = savedName;
   if (urlCode && !startingNew) showCodeFromLink(urlCode);
 
   // Back into the room this phone was already in (a reload, or the same link again) joins straight away
-  // under the saved name. A new room waits on the name box, filled in with the saved name, so the
-  // player can keep it or pick a new one and press Join (or Start).
-  var autoCode = urlCode || savedCode;
+  // under the saved name. A new room waits on an empty name box: type a name and press Join (or Start).
   if (startingNew) {
     $('#name').focus();
-    $('#name').select();
-  } else if (savedName && autoCode && autoCode === savedCode) {
+  } else if (savedName) {
     enter(autoCode, savedName).catch(function (err) {
       Game.store.set('room', '');
       $('#code').value = '';
@@ -147,7 +149,6 @@
     });
   } else if (urlCode) {
     $('#name').focus();
-    $('#name').select();
   }
   render();
 })();
