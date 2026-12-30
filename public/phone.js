@@ -125,18 +125,22 @@
   });
 
   // The code comes from the link (?room=), or else the room this phone was in last.
+  // Slop Box's join form adds the name (?player=), used once and then dropped from the address.
   var urlCode = Game.roomFromUrl();
+  var urlPlayer = urlCode ? Game.playerFromUrl() : '';
+  Game.clearFromUrl('player');
   var savedCode = Game.cleanCode(Game.store.get('room'));
   var autoCode = urlCode || savedCode;
   // The saved name belongs to the saved room. A room this phone hasn't been in starts with an empty
   // name box, so a borrowed phone or a new party doesn't carry over someone's old name.
   var savedName = savedCode && autoCode === savedCode && !startingNew ? Game.store.get('name') || '' : '';
   $('#code').value = autoCode;
-  $('#name').value = savedName;
+  $('#name').value = savedName || urlPlayer;
   if (urlCode && !startingNew) showCodeFromLink(urlCode);
 
   // Back into the room this phone was already in (a reload, or the same link again) joins straight away
-  // under the saved name. A new room waits on an empty name box: type a name and press Join (or Start).
+  // under the saved name, even if the link has another one. A new room joins under the link's name, or
+  // waits on an empty name box: type a name and press Join (or Start).
   if (startingNew) {
     $('#name').focus();
   } else if (savedName) {
@@ -144,9 +148,12 @@
       Game.store.set('room', '');
       $('#code').value = '';
       showCodeBox();
+      if (urlPlayer) $('#name').value = urlPlayer;
       if (urlCode) showError(err); // a link to a room that has closed
       render();
     });
+  } else if (urlPlayer && !startingNew) {
+    enter(urlCode, urlPlayer).catch(showError); // the form is already filled in, to fix and retry
   } else if (urlCode) {
     $('#name').focus();
   }

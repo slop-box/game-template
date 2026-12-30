@@ -72,13 +72,16 @@ body {
 .join-url { color: var(--text); word-break: break-all; }
 .room-code { font-size: 4em; font-weight: 900; letter-spacing: 0.15em; line-height: 1; color: var(--accent); margin: 0.1em 0 0; }
 .tv-game { flex: 1 1 auto; }
-.status { font-size: 3.5em; line-height: 1.1; margin: 0.2em 0 0.6em; }
+/* Sized so the widest name, WWWWWWWWWW, fits on one line */
+.status { font-size: 2.7em; line-height: 1.1; margin: 0.2em 0 0.6em; }
 .status.winner { color: var(--accent-2); }
 .players { list-style: none; padding: 0; margin: 0 0 1.5em; }
 .players li {
   display: inline-block; margin: 0 0.4em 0.4em 0; padding: 0.2em 0.8em;
   border-radius: 999px; background: var(--card); font-size: 1.2em;
 }
+.players.many { font-size: 0.67em; }
+.players.crowd { font-size: 0.5em; }
 .players li.away { opacity: 0.45; }
 .players li.buzzed { background: var(--accent-2); color: #1a0010; font-weight: 800; }
 .tv .btn { width: auto; display: inline-block; font-size: 1.2em; }

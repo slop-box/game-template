@@ -54,6 +54,14 @@ var Game = (function () {
     return m ? cleanCode(decodeURIComponent(m[1])) : '';
   }
 
+  // ?player=Ann from the Slop Box page's join form: the name to join with, 10 characters at most.
+  function playerFromUrl() {
+    var m = /[?&]player=([^&#]*)/.exec(location.search);
+    try {
+      return m ? Array.from(decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()).slice(0, 10).join('').trim() : '';
+    } catch (e) { return ''; } // badly encoded
+  }
+
   // ?new=1: Slop Box's "Start New Room" button. The page opens a fresh room straight away.
   function wantsNewRoom() { return /[?&]new=1(&|$)/.test(location.search); }
 
@@ -79,7 +87,7 @@ var Game = (function () {
 
   return {
     act: act, listen: listen, store: store, randomKey: randomKey,
-    cleanCode: cleanCode, roomFromUrl: roomFromUrl, clearRoomFromUrl: clearRoomFromUrl,
+    cleanCode: cleanCode, roomFromUrl: roomFromUrl, playerFromUrl: playerFromUrl, clearRoomFromUrl: clearRoomFromUrl,
     wantsNewRoom: wantsNewRoom, clearFromUrl: clearFromUrl, hubUrl: hubUrl, $: $,
   };
 })();

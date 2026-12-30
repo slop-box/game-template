@@ -72,6 +72,8 @@
 
     var list = $('#players');
     list.textContent = '';
+    // Smaller names as the room fills, so the buttons stay on screen with 30 players.
+    list.className = 'players' + (s.players.length > 15 ? ' crowd' : s.players.length > 6 ? ' many' : '');
     s.players.forEach(function (p) {
       var li = document.createElement('li');
       li.textContent = p.name;

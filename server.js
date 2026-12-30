@@ -61,7 +61,8 @@ function handleAction(room, a) {
   switch (a.type) {
     case 'join': {
       if (!key) throw new Error('Missing player key');
-      const name = String(a.name || '').trim().slice(0, 20);
+      // 10 characters at most (GAME_CONTRACT.md, Players). Array.from keeps emoji whole.
+      const name = Array.from(String(a.name || '').trim()).slice(0, 10).join('').trim();
       if (!name) throw new Error('Pick a name');
       const id = publicId(key);
       if (!g.players.has(id) && g.players.size >= 30) throw new Error('This room is full');

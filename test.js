@@ -108,6 +108,15 @@ async function main() {
     const a = await act('join', Object.assign({ name: 'Ann' }, ann, { room: room.toLowerCase() })); // codes ignore case
     const b = await act('join', Object.assign({ name: 'Bob' }, bob));
     assert.ok(a.ok && b.ok && a.id !== b.id);
+
+    // Names are cut to 10 characters on the server too, without splitting an emoji.
+    const long = { room, key: 'e'.repeat(32) };
+    const nameOf = (id) => ((tv.latest && tv.latest.players.find((p) => p.id === id)) || {}).name;
+    const l = await act('join', Object.assign({ name: '  WWWWWWWWWWWW ' }, long));
+    await until(() => nameOf(l.id) === 'W'.repeat(10), 'a long name cut to 10');
+    await act('join', Object.assign({ name: '🐷'.repeat(12) }, long));
+    await until(() => nameOf(l.id) === '🐷'.repeat(10), 'an emoji name cut to 10 whole emoji');
+    await act('leave', long);
     watchers.push(watch(`?room=${room}&key=${ann.key}`), watch(`?room=${room}&key=${bob.key}`));
     await until(() => tv.latest && tv.latest.players.length === 2 && tv.latest.players.every((p) => p.connected), 'both players connected');
     assert.equal(tv.latest.room, room);
